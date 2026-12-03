@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metal Weight Calculator | SteelCal</title>
+<meta name="description" content="Free metal weight calculator for steel pipes, tubes, plates, sheets, bars and angles. Carbon steel, GI, stainless steel and aluminium. By SteelCal, Dubai.">
+<style>
+  :root { --ink:#1d2430; --muted:#5b6676; --line:#d9dee5; --accent:#0b5cad; --bg:#f6f7f9; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  main { max-width:640px; margin:0 auto; padding:24px 16px 48px; }
+  h1 { font-size:1.6rem; margin:0 0 4px; }
+  p.lead { color:var(--muted); margin:0 0 20px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:18px; }
+  label { display:block; font-size:.9rem; font-weight:600; margin:12px 0 4px; }
+  select, input { width:100%; padding:10px; font-size:1rem; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  .row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .results { margin-top:18px; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .res { background:var(--bg); border-radius:8px; padding:12px; }
+  .res span { display:block; font-size:.8rem; color:var(--muted); }
+  .res b { font-size:1.25rem; font-variant-numeric:tabular-nums; }
+  .err { color:#b42318; margin-top:12px; min-height:1.2em; }
+  .note { font-size:.85rem; color:var(--muted); margin-top:16px; line-height:1.5; }
+  footer { font-size:.85rem; color:var(--muted); margin-top:24px; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Metal Weight Calculator</h1>
+  <p class="lead">Theoretical weight of pipes, tubes, plates, sheets, bars and angles.</p>
+
+  <div class="card">
+    <label for="shape">Product</label>
+    <select id="shape"></select>
+
+    <label for="material">Material</label>
+    <select id="material">
+      <option value="carbon_steel">Carbon / mild steel (7850 kg/m³)</option>
+      <option value="galvanized_steel">GI steel (7850 kg/m³, zinc not included)</option>
+      <option value="stainless_304">Stainless steel 304 (7930 kg/m³)</option>
+      <option value="stainless_316">Stainless steel 316 (7980 kg/m³)</option>
+      <option value="aluminium">Aluminium (2700 kg/m³)</option>
+    </select>
+
+    <div id="dims"></div>
+
+    <div class="row">
+      <div><label for="length">Length (m)</label><input id="length" type="number" inputmode="decimal" value="6" min="0" step="any"></div>
+      <div><label for="qty">Quantity (pcs)</label><input id="qty" type="number" inputmode="numeric" value="1" min="1" step="1"></div>
+    </div>
+
+    <div class="err" id="err" role="alert"></div>
+
+    <div class="results" aria-live="polite">
+      <div class="res"><span>Weight per metre</span><b id="r-kgm">–</b></div>
+      <div class="res"><span>Weight per piece</span><b id="r-pc">–</b></div>
+      <div class="res"><span>Total weight</span><b id="r-total">–</b></div>
+      <div class="res"><span>Total (lb)</span><b id="r-lb">–</b></div>
+    </div>
+
+    <p class="note">Theoretical weights from nominal dimensions. Tubes and angles use sharp-corner geometry; actual mill weight can differ by a few percent because of corner radius and rolling tolerance. For plate/sheet, enter the plate width and thickness, and the plate length as "Length".</p>
+  </div>
+
+  <footer>
+    By <a href="https://steelcal.com/">SteelCal</a> — Ibnee Younus Building &amp; Construction Materials Trading Co. LLC, Dubai, UAE.
+  </footer>
+</main>
+
+<script src="weights.js"></script>
+<script>
+  const W = window.SteelCalWeights;
+  const LABELS = { od:"Outside diameter (mm)", wall:"Wall thickness (mm)", side:"Side (mm)", height:"Height (mm)",
+    width:"Width (mm)", thickness:"Thickness (mm)", diameter:"Diameter (mm)", across_flats:"Across flats (mm)",
+    leg_a:"Leg A (mm)", leg_b:"Leg B (mm)" };
+  const DEFAULTS = { od:60.3, wall:2, side:40, height:100, width:50, thickness:6, diameter:16, across_flats:20, leg_a:50, leg_b:50 };
+
+  const $ = (id) => document.getElementById(id);
+  const shapeSel = $("shape");
+  for (const [key, s] of Object.entries(W.shapes)) shapeSel.add(new Option(s.label, key));
+
+  function renderDims() {
+    const s = W.shapes[shapeSel.value];
+    $("dims").innerHTML = s.fields.map(f =>
+      `<label for="d-${f}">${LABELS[f]}</label><input id="d-${f}" type="number" inputmode="decimal" step="any" min="0" value="${DEFAULTS[f]}">`
+    ).join("");
+    $("dims").querySelectorAll("input").forEach(i => i.addEventListener("input", calc));
+    calc();
+  }
+
+  const fmt = (n) => n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+
+  function calc() {
+    const s = W.shapes[shapeSel.value];
+    const dims = {};
+    for (const f of s.fields) dims[f] = parseFloat($("d-" + f).value);
+    const len = parseFloat($("length").value), qty = parseInt($("qty").value, 10);
+    try {
+      if (!(len > 0)) throw new Error("Length must be greater than 0");
+      if (!(qty >= 1)) throw new Error("Quantity must be at least 1");
+      const kgm = W.weightPerMetre(shapeSel.value, dims, $("material").value);
+      const pc = kgm * len, total = pc * qty;
+      $("r-kgm").textContent = fmt(kgm) + " kg/m";
+      $("r-pc").textContent = fmt(pc) + " kg";
+      $("r-total").textContent = fmt(total) + " kg";
+      $("r-lb").textContent = fmt(W.kgToLb(total)) + " lb";
+      $("err").textContent = "";
+    } catch (e) {
+      ["r-kgm","r-pc","r-total","r-lb"].forEach(id => $(id).textContent = "–");
+      $("err").textContent = e.message;
+    }
+  }
+
+  shapeSel.addEventListener("change", renderDims);
+  ["material","length","qty"].forEach(id => $(id).addEventListener("input", calc));
+  renderDims();
+</script>
+</body>
+</html>
